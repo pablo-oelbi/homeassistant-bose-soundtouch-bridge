@@ -32,6 +32,9 @@ Two install paths depending on how you run Home Assistant:
 MQTT credentials are auto-wired by the Supervisor when you have the
 Mosquitto Broker add-on installed and the MQTT integration set up in
 HA Core.
+The add-on publishes MQTT-discovery entities for both HA preset control
+buttons and transient binary sensors for physical preset presses on the
+speaker.
 
 ### Home Assistant Container / plain Docker / NAS / Pi (no Supervisor)
 

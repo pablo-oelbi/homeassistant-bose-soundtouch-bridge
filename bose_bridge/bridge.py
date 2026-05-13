@@ -425,7 +425,7 @@ def publish_discovery(
     presets: dict,
     availability_topic: str,
 ):
-    """Publish Home Assistant MQTT-discovery configs for the 6 preset buttons + sensors."""
+    """Publish Home Assistant MQTT-discovery configs for preset controls + sensors."""
     device = {
         "identifiers": [f"bose_soundtouch_{device_id}"],
         "name": friendly,
@@ -453,6 +453,24 @@ def publish_discovery(
         client.publish(topic, json.dumps(cfg), qos=1, retain=True)
 
     base = f"bose_bridge/{device_id}"
+
+    for n in range(1, 7):
+        press_unique = f"bose_{device_id}_preset_{n}_press"
+        press_cfg = {
+            "name": f"Preset {n} Button",
+            "unique_id": press_unique,
+            "object_id": press_unique,
+            "state_topic": f"{base}/preset/{n}/press",
+            "payload_on": "pressed",
+            "payload_off": "idle",
+            "off_delay": 1,
+            "icon": "mdi:gesture-tap-button",
+            "device": device,
+            "availability_topic": availability_topic,
+            "payload_available": "online",
+            "payload_not_available": "offline",
+        }
+        client.publish(f"homeassistant/binary_sensor/{press_unique}/config", json.dumps(press_cfg), qos=1, retain=True)
 
     ws_unique = f"bose_{device_id}_ws_connected"
     ws_cfg = {
@@ -572,6 +590,9 @@ class SpeakerBridge:
         if self.last_error is not None:
             self.publisher.publish(self._topic("last_error"), self.last_error)
 
+    def publish_preset_press(self, n: int):
+        self.publisher.publish(self._topic(f"preset/{n}/press"), "pressed", retain=False)
+
     def play_preset(self, n: int, source: str):
         entry = self.presets.get(n)
         if not entry:
@@ -613,6 +634,7 @@ class SpeakerBridge:
             if n == 0:
                 return
             print(f"[ws] {self.device_id} physical preset {n}")
+            self.publish_preset_press(n)
             self.play_preset(n, "ws")
 
         def on_open(_ws):

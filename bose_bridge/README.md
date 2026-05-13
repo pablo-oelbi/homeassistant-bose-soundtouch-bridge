@@ -74,6 +74,9 @@ For HA control: with the Mosquitto Broker add-on running and the MQTT
 integration configured in HA Core, six `button.bose_<id>_preset_N`
 entities auto-appear via MQTT discovery. Pressing one in HA UI /
 automations / scripts plays the same URL the physical button would.
+The physical buttons are also exposed as transient binary sensors:
+`binary_sensor.bose_<id>_preset_N_press` turns on briefly whenever
+preset `N` is pressed on the speaker.
 
 ## Example URLs (Belgian / Flemish radio)
 

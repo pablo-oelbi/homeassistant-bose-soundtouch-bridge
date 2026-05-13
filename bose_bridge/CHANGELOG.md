@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.6
+
+- Add MQTT-discovered binary sensors for physical SoundTouch preset
+  button presses: `binary_sensor.bose_<id>_preset_N_press`.
+  Pressing a preset on the speaker now publishes a transient MQTT state
+  on `bose_bridge/<id>/preset/N/press`.
+
 ## 1.6.5
 
 - Revert `preset_N_use_icy` flag. Sending empty DIDL-Lite metadata to Bose SoundTouch via UPnP results in a blank screen and does not fallback to parsing stream ICY metadata.
