@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.7
+
+- Make preset syncing more reliable on speakers where the old long-press
+  emulation did not persist: select configured streams through the local
+  SoundTouch `/select` API as `LOCAL_INTERNET_RADIO`, then save with a
+  documented long `press` + `release` preset key sequence.
+
 ## 1.6.6
 
 - Add MQTT-discovered binary sensors for physical SoundTouch preset

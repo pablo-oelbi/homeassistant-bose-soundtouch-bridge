@@ -269,7 +269,37 @@ def _key(host: str, state: str, key: str):
     try:
         urllib.request.urlopen(req, timeout=5).read()
     except Exception:
-        pass  # release_after_hold returns an XML-parse error but still saves
+        pass
+
+
+def _select_local_radio(host: str, url: str, meta: dict | None = None) -> bool:
+    """Select a direct radio URL through the SoundTouch Web API.
+
+    This leaves the speaker in a source state that can be stored by a long
+    preset press on more firmware versions than raw UPnP playback.
+    """
+    meta = meta or {}
+    title = html.escape(meta.get("name") or "Internet Radio")
+    art = html.escape(meta.get("favicon") or "")
+    art_tag = f"<containerArt>{art}</containerArt>" if art else ""
+    body = (
+        '<ContentItem source="LOCAL_INTERNET_RADIO" type="stationurl" '
+        f'location="{html.escape(url)}" sourceAccount="" isPresetable="true">'
+        f"<itemName>{title}</itemName>"
+        f"{art_tag}"
+        "</ContentItem>"
+    ).encode()
+    req = urllib.request.Request(
+        f"http://{host}:8090/select",
+        data=body,
+        headers={"Content-Type": "application/xml"},
+    )
+    try:
+        urllib.request.urlopen(req, timeout=5).read()
+        return True
+    except Exception as e:
+        print(f"[sync] local radio select failed, falling back to UPnP: {e}")
+        return False
 
 
 def _current_preset_url(host: str, n: int) -> str | None:
@@ -304,12 +334,13 @@ def sync_presets(host: str, av, rc, presets: dict):
     """Save each configured preset onto the speaker so physical button presses
     fire the WebSocket event the bridge listens for. Skips slots already in
     the right state. Mutes during the operation to hide audio blips."""
-    targets = {n: e["url"] for n, e in presets.items() if e.get("url")}
-    needed = {n: u for n, u in targets.items() if _current_preset_url(host, n) != u}
+    targets = {n: e for n, e in presets.items() if e.get("url")}
+    target_urls = {n: e["url"] for n, e in targets.items()}
+    needed = {n: e for n, e in targets.items() if _current_preset_url(host, n) != e["url"]}
     if not needed:
         print("[sync] all configured presets already match the device — skipping")
         return
-    print(f"[sync] {len(needed)}/{len(targets)} presets need writing: {sorted(needed)}")
+    print(f"[sync] {len(needed)}/{len(target_urls)} presets need writing: {sorted(needed)}")
 
     saved_vol = None
     saved_mute = None
@@ -330,22 +361,25 @@ def sync_presets(host: str, av, rc, presets: dict):
     except Exception:
         pass
     try:
-        for n, url in needed.items():
+        for n, entry in needed.items():
+            url = entry["url"]
             try:
                 av.Stop(InstanceID=0)
             except Exception:
                 pass
             time.sleep(0.4)
-            # IMPORTANT: empty CurrentURIMetaData. With DIDL, the speaker
-            # marks the now-playing item as isPresetable="false" and silently
-            # ignores the long-press save. The bridge applies DIDL at runtime.
-            av.SetAVTransportURI(InstanceID=0, CurrentURI=url, CurrentURIMetaData="")
-            av.Play(InstanceID=0, Speed="1")
-            time.sleep(3.5)
+            selected = _select_local_radio(host, url, entry)
+            if not selected:
+                # IMPORTANT: empty CurrentURIMetaData. With DIDL, the speaker
+                # marks the now-playing item as isPresetable="false" and silently
+                # ignores the long-press save. The bridge applies DIDL at runtime.
+                av.SetAVTransportURI(InstanceID=0, CurrentURI=url, CurrentURIMetaData="")
+                av.Play(InstanceID=0, Speed="1")
+            time.sleep(5.0)
             _key(host, "press", f"PRESET_{n}")
-            time.sleep(0.8)
-            _key(host, "release_after_hold", f"PRESET_{n}")
-            time.sleep(2.0)
+            time.sleep(4.0)
+            _key(host, "release", f"PRESET_{n}")
+            time.sleep(3.0)
             stored = _current_preset_url(host, n)
             if stored == url:
                 print(f"[sync]  ✓ preset {n} -> {url}")
