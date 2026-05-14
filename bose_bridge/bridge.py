@@ -317,7 +317,7 @@ class SilenceHandler(http.server.BaseHTTPRequestHandler):
         return
 
 
-def start_silence_server(port: int, speakers: list["SpeakerBridge"]):
+def start_silence_server(port: int, hosts: list[str]):
     try:
         server = http.server.ThreadingHTTPServer(("0.0.0.0", port), SilenceHandler)
     except Exception as e:
@@ -329,8 +329,8 @@ def start_silence_server(port: int, speakers: list["SpeakerBridge"]):
 
     urls = []
     seen_ips = set()
-    for s in speakers:
-        ip = _local_ip_for_peer(s.host)
+    for host in hosts:
+        ip = _local_ip_for_peer(host)
         if ip in seen_ips:
             continue
         seen_ips.add(ip)
@@ -823,6 +823,10 @@ def main():
         if unresolved:
             print(f"[cfg] could not auto-assign host for {len(unresolved)} speaker(s); they will be skipped")
 
+    silence_port = int(cfg.get("silence_stream_port") or DEFAULT_SILENCE_STREAM_PORT)
+    silence_hosts = [(e.get("host") or "").strip() for e in entries if (e.get("host") or "").strip()]
+    start_silence_server(silence_port, silence_hosts)
+
     speakers: list[SpeakerBridge] = []
     for e in entries:
         host = (e.get("host") or "").strip()
@@ -835,9 +839,6 @@ def main():
 
     if not speakers:
         raise SystemExit("no SoundTouch speakers configured/found")
-
-    silence_port = int(cfg.get("silence_stream_port") or DEFAULT_SILENCE_STREAM_PORT)
-    start_silence_server(silence_port, speakers)
 
     for s in speakers:
         s.start_ws()

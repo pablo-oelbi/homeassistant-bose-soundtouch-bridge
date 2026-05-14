@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.9
+
+- Start the built-in silence stream before speaker initialization so
+  `sync_presets_on_startup` can persist dummy silence URLs during the
+  same add-on startup.
+
 ## 1.6.8
 
 - Add a built-in local silence stream for dummy Bose preset slots. The
