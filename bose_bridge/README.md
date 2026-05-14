@@ -54,6 +54,20 @@ the firmware.
 
 Press a preset button on the speaker and the radio should kick in.
 
+### Silent dummy presets
+
+The add-on also serves a local silent audio file for preset slots that
+should only act as Home Assistant / MQTT triggers. On startup, the log
+prints the concrete URL, for example:
+
+```text
+[silence] dummy preset URL(s): http://192.168.1.10:8098/silence.wav
+```
+
+Use that URL as a `preset_N_url` to overwrite an old TuneIn preset with
+a harmless silent source. The port can be changed with
+`silence_stream_port` if `8098` is already in use.
+
 ### Multi-speaker configuration example
 
 ```yaml

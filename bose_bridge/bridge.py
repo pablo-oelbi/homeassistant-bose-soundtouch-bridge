@@ -15,10 +15,12 @@ Bose SoundTouch preset-to-radio bridge.
 """
 
 import html
+import http.server
 import json
 import os
 import re
 import socket
+import struct
 import threading
 import time
 import urllib.parse
@@ -41,6 +43,10 @@ RADIO_BROWSER_BASES = [
 PRESET_RE = re.compile(r'<nowSelectionUpdated>\s*<preset id="(\d+)"')
 SSDP_ADDR = ("239.255.255.250", 1900)
 SSDP_TARGET = "urn:schemas-upnp-org:device:MediaRenderer:1"
+DEFAULT_SILENCE_STREAM_PORT = 8098
+SILENCE_SAMPLE_RATE = 8000
+SILENCE_DURATION_SECONDS = 3600
+SILENCE_CHUNK_SECONDS = 1
 
 
 # ---------- config ---------------------------------------------------------
@@ -104,6 +110,7 @@ def load_options() -> dict:
         "bose_host": os.environ.get("BOSE_HOST", "").strip(),
         "sync_presets_on_startup":
             os.environ.get("SYNC_PRESETS_ON_STARTUP", "true").lower() in ("1", "true", "yes", "on"),
+        "silence_stream_port": int(os.environ.get("SILENCE_STREAM_PORT", str(DEFAULT_SILENCE_STREAM_PORT))),
         "speakers": [],
     }
     for n in range(1, 7):
@@ -256,6 +263,83 @@ def apply_preset_meta_overrides(cfg: dict, n: int, meta: dict) -> dict:
 
 
 # ---------- preset sync ----------------------------------------------------
+
+
+def _local_ip_for_peer(peer: str) -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect((peer, 80))
+            return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+
+
+def _wav_header(sample_rate: int, channels: int, bits_per_sample: int, data_size: int) -> bytes:
+    byte_rate = sample_rate * channels * bits_per_sample // 8
+    block_align = channels * bits_per_sample // 8
+    return (
+        b"RIFF"
+        + struct.pack("<I", 36 + data_size)
+        + b"WAVEfmt "
+        + struct.pack("<IHHIIHH", 16, 1, channels, sample_rate, byte_rate, block_align, bits_per_sample)
+        + b"data"
+        + struct.pack("<I", data_size)
+    )
+
+
+class SilenceHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if urllib.parse.urlparse(self.path).path != "/silence.wav":
+            self.send_error(404)
+            return
+
+        channels = 1
+        bits_per_sample = 16
+        data_size = SILENCE_SAMPLE_RATE * channels * (bits_per_sample // 8) * SILENCE_DURATION_SECONDS
+        chunk = b"\0" * (SILENCE_SAMPLE_RATE * channels * (bits_per_sample // 8) * SILENCE_CHUNK_SECONDS)
+
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(44 + data_size))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(_wav_header(SILENCE_SAMPLE_RATE, channels, bits_per_sample, data_size))
+            remaining = data_size
+            while remaining > 0:
+                part = chunk if remaining >= len(chunk) else chunk[:remaining]
+                self.wfile.write(part)
+                remaining -= len(part)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, _format, *_args):
+        return
+
+
+def start_silence_server(port: int, speakers: list["SpeakerBridge"]):
+    try:
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", port), SilenceHandler)
+    except Exception as e:
+        print(f"[silence] failed to bind on port {port}: {e}")
+        return None
+
+    t = threading.Thread(target=server.serve_forever, name="silence_http", daemon=True)
+    t.start()
+
+    urls = []
+    seen_ips = set()
+    for s in speakers:
+        ip = _local_ip_for_peer(s.host)
+        if ip in seen_ips:
+            continue
+        seen_ips.add(ip)
+        urls.append(f"http://{ip}:{port}/silence.wav")
+    if urls:
+        print("[silence] dummy preset URL(s): " + ", ".join(urls))
+    else:
+        print(f"[silence] serving dummy preset audio on port {port}")
+    return server
 
 
 def _key(host: str, state: str, key: str):
@@ -751,6 +835,9 @@ def main():
 
     if not speakers:
         raise SystemExit("no SoundTouch speakers configured/found")
+
+    silence_port = int(cfg.get("silence_stream_port") or DEFAULT_SILENCE_STREAM_PORT)
+    start_silence_server(silence_port, speakers)
 
     for s in speakers:
         s.start_ws()

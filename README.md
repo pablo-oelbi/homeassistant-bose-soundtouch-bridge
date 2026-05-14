@@ -35,6 +35,8 @@ HA Core.
 The add-on publishes MQTT-discovery entities for both HA preset control
 buttons and transient binary sensors for physical preset presses on the
 speaker.
+It also serves a local silent dummy stream at `/silence.wav` for preset
+slots that should only be used as Home Assistant triggers.
 
 ### Home Assistant Container / plain Docker / NAS / Pi (no Supervisor)
 

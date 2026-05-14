@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.8
+
+- Add a built-in local silence stream for dummy Bose preset slots. The
+  add-on now serves `http://<host-ip>:8098/silence.wav` and prints the
+  concrete URL on startup so old TuneIn presets can be overwritten with
+  a harmless silent source.
+
 ## 1.6.7
 
 - Make preset syncing more reliable on speakers where the old long-press
